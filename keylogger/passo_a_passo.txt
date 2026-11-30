@@ -1,2 +1,5 @@
+primeira implementação do keylogger...
+esse programa capta as teclas pressionadas no teclado usb ligado no pico e manda via serial pela porta usb do pico para o pc.
 ver serial no linux: ls /dev/ttyACM*
 Abrir serial no putty /dev/ttyACM0
+agora falta implementar a segunda parte que é uma porta usb macho para se comunicar com o pc como se fosse um teclado usb (HID) pelo que pesquisei não dá pra fazer em python entao vou fazer em C mesmo.
