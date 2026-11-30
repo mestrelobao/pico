@@ -1,3 +1,5 @@
+//Baixar a placa: Raspberry Pi Pico/RP2040/RP2350 by Earle Philhower.
+
 #include <Keyboard.h>
 
 void setup() {
