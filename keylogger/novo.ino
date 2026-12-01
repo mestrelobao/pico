@@ -8,7 +8,6 @@
  * should be retained when redistributing the original example.
  */
 
-
 #include <Arduino.h>
 #include <LittleFS.h>
 #include <string.h>
@@ -260,6 +259,41 @@ void readFile() {
 }
 
 // ==========================================
+// DELETE / CLEAR FILE
+// ==========================================
+
+void deleteFile() {
+
+  if (!filesystemReady) {
+    Serial.println("LittleFS is not mounted!");
+    return;
+  }
+
+  // Open in write mode to truncate the file
+  File file = LittleFS.open("/typing.log", "w");
+
+  if (!file) {
+    Serial.println("Error clearing typing.log!");
+    return;
+  }
+
+  file.close();
+
+  // Clear unfinished line in RAM
+  lineLength = 0;
+  lineBuffer[0] = '\0';
+
+  // Discard pending keyboard characters
+  __atomic_store_n(
+    &queueTail,
+    __atomic_load_n(&queueHead, __ATOMIC_ACQUIRE),
+    __ATOMIC_RELEASE
+  );
+
+  Serial.println("typing.log cleared successfully!");
+}
+
+// ==========================================
 // FILESYSTEM INFO
 // ==========================================
 
@@ -303,7 +337,8 @@ void executeCommand() {
   commandBuffer[commandLength] = '\0';
 
   for (size_t i = 0; i < commandLength; i++) {
-    commandBuffer[i] = toupper((unsigned char)commandBuffer[i]);
+    commandBuffer[i] =
+      toupper((unsigned char)commandBuffer[i]);
   }
 
   char *command = commandBuffer;
@@ -318,9 +353,12 @@ void executeCommand() {
   else if (strcmp(command, "INFO") == 0) {
     filesystemInfo();
   }
+  else if (strcmp(command, "DELETE") == 0) {
+    deleteFile();
+  }
   else if (strlen(command) > 0) {
     Serial.println("Unknown command.");
-    Serial.println("Commands: READ, INFO");
+    Serial.println("Commands: READ, INFO, DELETE");
   }
 
   commandLength = 0;
@@ -337,7 +375,6 @@ void processSerial() {
 
     char c = Serial.read();
 
-    // Either CR or LF ends the command
     if (c == '\r' || c == '\n') {
 
       if (commandLength > 0) {
@@ -381,9 +418,12 @@ void setup() {
   Serial.println("MORSE CODE LEARNING");
   Serial.println("USB Keyboard Logger");
   Serial.println();
+
   Serial.println("Commands:");
-  Serial.println("READ - Display typing.log");
-  Serial.println("INFO - Filesystem information");
+  Serial.println("READ   - Display typing.log");
+  Serial.println("INFO   - Filesystem information");
+  Serial.println("DELETE - Clear typing.log");
+
   Serial.println();
   Serial.println("System ready.");
 }
