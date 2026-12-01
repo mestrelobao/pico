@@ -1,7 +1,7 @@
 
 /*
  * MORSE CODE LEARNING
- * USB Keyboard Logger
+ * USB Keyboard Logger - ABNT2
  *
  * Based on Adafruit TinyUSB Host HID Remap Example
  * Original Adafruit MIT license and copyright notice
@@ -11,6 +11,7 @@
 #include <Arduino.h>
 #include <LittleFS.h>
 #include <string.h>
+#include <ctype.h>
 #include "usbh_helper.h"
 
 // ==========================================
@@ -36,7 +37,7 @@ Adafruit_USBD_HID usb_hid(
 bool filesystemReady = false;
 
 // ==========================================
-// KEYBOARD QUEUE - CORE 1 TO CORE 0
+// KEYBOARD QUEUE
 // ==========================================
 
 const uint16_t QUEUE_SIZE = 512;
@@ -58,17 +59,13 @@ bool queuePush(char c) {
     __atomic_load_n(&queueTail, __ATOMIC_ACQUIRE);
 
   if (next == tail) {
-    __atomic_store_n(
-      &queueOverflow, true, __ATOMIC_RELEASE
-    );
+    __atomic_store_n(&queueOverflow, true, __ATOMIC_RELEASE);
     return false;
   }
 
   keyQueue[head] = c;
 
-  __atomic_store_n(
-    &queueHead, next, __ATOMIC_RELEASE
-  );
+  __atomic_store_n(&queueHead, next, __ATOMIC_RELEASE);
 
   return true;
 }
@@ -87,69 +84,418 @@ bool queuePop(char &c) {
 
   uint16_t next = (tail + 1) % QUEUE_SIZE;
 
-  __atomic_store_n(
-    &queueTail, next, __ATOMIC_RELEASE
-  );
+  __atomic_store_n(&queueTail, next, __ATOMIC_RELEASE);
 
   return true;
 }
 
 // ==========================================
-// KEYBOARD CONVERSION
-// US KEYBOARD LAYOUT
+// ABNT2 KEYBOARD CONVERSION
+// UTF-8 OUTPUT
 // ==========================================
 
 bool capsLock = false;
 bool capsLockDown = false;
 
-char convertKey(uint8_t key, uint8_t modifier) {
+enum DeadAccent {
+  DEAD_NONE,
+  DEAD_ACUTE,
+  DEAD_GRAVE,
+  DEAD_TILDE,
+  DEAD_CIRCUMFLEX,
+  DEAD_DIAERESIS
+};
+
+DeadAccent pendingAccent = DEAD_NONE;
+
+// Explicit prototypes (Arduino IDE compatibility)
+const char* accentSpacing(int accent);
+const char* composeAccent(int accent, char c);
+
+size_t convertKey(
+  uint8_t key,
+  uint8_t modifier,
+  char* out
+);
+
+// ==========================================
+// DEAD KEY COMPOSITION
+// ==========================================
+
+const char* accentSpacing(int accent) {
+
+  switch (accent) {
+
+    case DEAD_ACUTE:
+      return "\xC2\xB4";
+
+    case DEAD_GRAVE:
+      return "`";
+
+    case DEAD_TILDE:
+      return "~";
+
+    case DEAD_CIRCUMFLEX:
+      return "^";
+
+    case DEAD_DIAERESIS:
+      return "\xC2\xA8";
+
+    default:
+      return "";
+  }
+}
+
+const char* composeAccent(int accent, char c) {
+
+  switch (accent) {
+
+    // ACUTE
+    case DEAD_ACUTE:
+
+      switch (c) {
+        case 'a': return "\xC3\xA1";
+        case 'e': return "\xC3\xA9";
+        case 'i': return "\xC3\xAD";
+        case 'o': return "\xC3\xB3";
+        case 'u': return "\xC3\xBA";
+
+        case 'A': return "\xC3\x81";
+        case 'E': return "\xC3\x89";
+        case 'I': return "\xC3\x8D";
+        case 'O': return "\xC3\x93";
+        case 'U': return "\xC3\x9A";
+      }
+
+      break;
+
+    // GRAVE
+    case DEAD_GRAVE:
+
+      switch (c) {
+        case 'a': return "\xC3\xA0";
+        case 'e': return "\xC3\xA8";
+        case 'i': return "\xC3\xAC";
+        case 'o': return "\xC3\xB2";
+        case 'u': return "\xC3\xB9";
+
+        case 'A': return "\xC3\x80";
+        case 'E': return "\xC3\x88";
+        case 'I': return "\xC3\x8C";
+        case 'O': return "\xC3\x92";
+        case 'U': return "\xC3\x99";
+      }
+
+      break;
+
+    // TILDE
+    case DEAD_TILDE:
+
+      switch (c) {
+        case 'a': return "\xC3\xA3";
+        case 'o': return "\xC3\xB5";
+
+        case 'A': return "\xC3\x83";
+        case 'O': return "\xC3\x95";
+      }
+
+      break;
+
+    // CIRCUMFLEX
+    case DEAD_CIRCUMFLEX:
+
+      switch (c) {
+        case 'a': return "\xC3\xA2";
+        case 'e': return "\xC3\xAA";
+        case 'i': return "\xC3\xAE";
+        case 'o': return "\xC3\xB4";
+        case 'u': return "\xC3\xBB";
+
+        case 'A': return "\xC3\x82";
+        case 'E': return "\xC3\x8A";
+        case 'I': return "\xC3\x8E";
+        case 'O': return "\xC3\x94";
+        case 'U': return "\xC3\x9B";
+      }
+
+      break;
+
+    // DIAERESIS
+    case DEAD_DIAERESIS:
+
+      switch (c) {
+        case 'a': return "\xC3\xA4";
+        case 'e': return "\xC3\xAB";
+        case 'i': return "\xC3\xAF";
+        case 'o': return "\xC3\xB6";
+        case 'u': return "\xC3\xBC";
+
+        case 'A': return "\xC3\x84";
+        case 'E': return "\xC3\x8B";
+        case 'I': return "\xC3\x8F";
+        case 'O': return "\xC3\x96";
+        case 'U': return "\xC3\x9C";
+      }
+
+      break;
+  }
+
+  return nullptr;
+}
+
+// ==========================================
+// ABNT2 CONVERSION
+// ==========================================
+
+size_t convertKey(
+  uint8_t key,
+  uint8_t modifier,
+  char* out
+) {
 
   bool shift = modifier & 0x22;
+  bool altgr = modifier & 0x40;
 
-  // Letters A-Z
+  char c = 0;
+
+  // LETTERS
   if (key >= 0x04 && key <= 0x1D) {
 
     bool upper = shift ^ capsLock;
 
-    char c = 'a' + (key - 0x04);
+    c = 'a' + (key - 0x04);
 
-    return upper ? c - 32 : c;
+    if (upper) c -= 32;
+
+    if (altgr) {
+
+      if (key == 0x14) c = '/';
+
+      else if (key == 0x1A) c = '?';
+
+      else if (key == 0x08) {
+        strcpy(out, "\xE2\x82\xAC");
+        return 3;
+      }
+
+      else if (key == 0x15) {
+        strcpy(out, "\xC2\xAE");
+        return 2;
+      }
+    }
   }
 
-  // Numbers
-  if (key >= 0x1E && key <= 0x27) {
+  // NUMBERS
+  else if (key >= 0x1E && key <= 0x27) {
 
     const char normal[] = "1234567890";
     const char shifted[] = "!@#$%^&*()";
 
     uint8_t index = key - 0x1E;
 
-    return shift ? shifted[index] : normal[index];
+    if (altgr) {
+
+      switch (key) {
+
+        case 0x1F:
+          strcpy(out, "\xC2\xB2");
+          return 2;
+
+        case 0x20:
+          strcpy(out, "\xC2\xB3");
+          return 2;
+
+        case 0x21:
+          strcpy(out, "\xC2\xA3");
+          return 2;
+
+        case 0x22:
+          strcpy(out, "\xC2\xA2");
+          return 2;
+
+        case 0x23:
+          strcpy(out, "\xC2\xAC");
+          return 2;
+      }
+    }
+
+    if (key == 0x23 && shift) {
+      pendingAccent = DEAD_DIAERESIS;
+      return 0;
+    }
+
+    c = shift ? shifted[index] : normal[index];
   }
 
-  // Special keys
-  switch (key) {
+  // SPECIAL KEYS
+  else {
 
-    case 0x28: return '\n'; // ENTER
-    case 0x2A: return '\b'; // BACKSPACE
-    case 0x2B: return '\t'; // TAB
-    case 0x2C: return ' ';  // SPACE
+    switch (key) {
 
-    case 0x2D: return shift ? '_' : '-';
-    case 0x2E: return shift ? '+' : '=';
-    case 0x2F: return shift ? '{' : '[';
-    case 0x30: return shift ? '}' : ']';
-    case 0x31: return shift ? '|' : '\\';
+      case 0x28:
+        c = '\n';
+        break;
 
-    case 0x33: return shift ? ':' : ';';
-    case 0x34: return shift ? '"' : '\'';
-    case 0x35: return shift ? '~' : '`';
-    case 0x36: return shift ? '<' : ',';
-    case 0x37: return shift ? '>' : '.';
-    case 0x38: return shift ? '?' : '/';
+      case 0x2A:
+        c = '\b';
+        break;
+
+      case 0x2B:
+        c = '\t';
+        break;
+
+      case 0x2C:
+        c = ' ';
+        break;
+
+      case 0x2D:
+        c = shift ? '_' : '-';
+        break;
+
+      case 0x2E:
+
+        if (altgr) {
+          strcpy(out, "\xC2\xA7");
+          return 2;
+        }
+
+        c = shift ? '+' : '=';
+        break;
+
+      // ACUTE / GRAVE
+      case 0x2F:
+
+        if (pendingAccent != DEAD_NONE) {
+          strcpy(out, accentSpacing(pendingAccent));
+        }
+
+        pendingAccent =
+          shift ? DEAD_GRAVE : DEAD_ACUTE;
+
+        return 0;
+
+      case 0x30:
+        c = shift ? '{' : '[';
+        break;
+
+      case 0x31:
+        c = shift ? '}' : ']';
+        break;
+
+      case 0x32:
+        c = shift ? '|' : '\\';
+        break;
+
+      // CEDILLA
+      case 0x33:
+
+        strcpy(out,
+          shift ? "\xC3\x87" : "\xC3\xA7");
+
+        return 2;
+
+      // TILDE / CIRCUMFLEX
+      case 0x34:
+
+        if (pendingAccent != DEAD_NONE) {
+          strcpy(out, accentSpacing(pendingAccent));
+        }
+
+        pendingAccent =
+          shift ? DEAD_CIRCUMFLEX : DEAD_TILDE;
+
+        return 0;
+
+      case 0x35:
+        c = shift ? '"' : '\'';
+        break;
+
+      case 0x36:
+        c = shift ? '<' : ',';
+        break;
+
+      case 0x37:
+        c = shift ? '>' : '.';
+        break;
+
+      case 0x38:
+        c = shift ? ':' : ';';
+        break;
+
+      // ABNT2 QUESTION MARK KEY
+      case 0x87:
+
+        if (altgr) {
+          strcpy(out, shift ? "\xC2\xBF" : "\xC2\xB0");
+          return 2;
+        }
+
+        c = shift ? '?' : '/';
+        break;
+
+      default:
+        return 0;
+    }
   }
 
-  return 0;
+  // APPLY PENDING ACCENT
+  if (pendingAccent != DEAD_NONE) {
+
+    if (c == ' ') {
+
+      strcpy(out, accentSpacing(pendingAccent));
+
+      size_t length = strlen(out);
+
+      pendingAccent = DEAD_NONE;
+
+      return length;
+    }
+
+    if (c == '\n' || c == '\b' || c == '\t') {
+
+      strcpy(out, accentSpacing(pendingAccent));
+
+      size_t length = strlen(out);
+
+      out[length] = c;
+      out[length + 1] = '\0';
+
+      pendingAccent = DEAD_NONE;
+
+      return length + 1;
+    }
+
+    const char* composed =
+      composeAccent((int)pendingAccent, c);
+
+    if (composed != nullptr) {
+
+      strcpy(out, composed);
+
+      pendingAccent = DEAD_NONE;
+
+      return strlen(out);
+    }
+
+    strcpy(out, accentSpacing(pendingAccent));
+
+    size_t length = strlen(out);
+
+    out[length] = c;
+    out[length + 1] = '\0';
+
+    pendingAccent = DEAD_NONE;
+
+    return length + 1;
+  }
+
+  if (c == 0) return 0;
+
+  out[0] = c;
+  out[1] = '\0';
+
+  return 1;
 }
 
 // ==========================================
@@ -160,7 +506,7 @@ char lineBuffer[256];
 size_t lineLength = 0;
 
 // ==========================================
-// SAVE LINE TO LITTLEFS
+// SAVE LINE
 // ==========================================
 
 void saveLine() {
@@ -196,7 +542,7 @@ void saveLine() {
 }
 
 // ==========================================
-// PROCESS KEYBOARD QUEUE - CORE 0
+// PROCESS KEYBOARD QUEUE
 // ==========================================
 
 void processLogger() {
@@ -205,24 +551,30 @@ void processLogger() {
 
   while (queuePop(c)) {
 
-    // ENTER: save complete line
     if (c == '\n') {
       saveLine();
       continue;
     }
 
-    // BACKSPACE
     if (c == '\b') {
 
       if (lineLength > 0) {
+
         lineLength--;
+
+        while (
+          lineLength > 0 &&
+          ((uint8_t)lineBuffer[lineLength] & 0xC0) == 0x80
+        ) {
+          lineLength--;
+        }
+
         lineBuffer[lineLength] = '\0';
       }
 
       continue;
     }
 
-    // Ordinary characters
     if (lineLength < sizeof(lineBuffer) - 1) {
 
       lineBuffer[lineLength++] = c;
@@ -239,7 +591,7 @@ void processLogger() {
 }
 
 // ==========================================
-// READ typing.log
+// READ FILE
 // ==========================================
 
 void readFile() {
@@ -270,7 +622,41 @@ void readFile() {
 }
 
 // ==========================================
-// FILESYSTEM INFORMATION
+// DELETE / CLEAR FILE
+// ==========================================
+
+void deleteFile() {
+
+  if (!filesystemReady) {
+    Serial.println("LittleFS is not mounted!");
+    return;
+  }
+
+  File file = LittleFS.open("/typing.log", "w");
+
+  if (!file) {
+    Serial.println("Error clearing typing.log!");
+    return;
+  }
+
+  file.close();
+
+  lineLength = 0;
+  lineBuffer[0] = '\0';
+
+  pendingAccent = DEAD_NONE;
+
+  __atomic_store_n(
+    &queueTail,
+    __atomic_load_n(&queueHead, __ATOMIC_ACQUIRE),
+    __ATOMIC_RELEASE
+  );
+
+  Serial.println("typing.log cleared successfully!");
+}
+
+// ==========================================
+// FILESYSTEM INFO
 // ==========================================
 
 void filesystemInfo() {
@@ -287,6 +673,7 @@ void filesystemInfo() {
   File file = LittleFS.open("/typing.log", "r");
 
   if (file) {
+
     Serial.print("typing.log size: ");
     Serial.print(file.size());
     Serial.println(" bytes");
@@ -311,35 +698,38 @@ void executeCommand() {
 
   commandBuffer[commandLength] = '\0';
 
-  // Convert to uppercase
   for (size_t i = 0; i < commandLength; i++) {
-    commandBuffer[i] = toupper(commandBuffer[i]);
+    commandBuffer[i] =
+      toupper((unsigned char)commandBuffer[i]);
   }
 
-  // Remove leading spaces
   char *command = commandBuffer;
 
   while (*command == ' ') {
     command++;
   }
 
-  // READ command
   if (strcmp(command, "READ") == 0) {
     readFile();
   }
-
-  // INFO command
   else if (strcmp(command, "INFO") == 0) {
     filesystemInfo();
   }
-
+  else if (strcmp(command, "DELETE") == 0) {
+    deleteFile();
+  }
   else if (strlen(command) > 0) {
     Serial.println("Unknown command.");
-    Serial.println("Commands: READ, INFO");
+    Serial.println("Commands: READ, INFO, DELETE");
   }
 
   commandLength = 0;
 }
+
+// ==========================================
+// PROCESS SERIAL INPUT
+// ACCEPT CR, LF AND CRLF
+// ==========================================
 
 void processSerial() {
 
@@ -347,10 +737,12 @@ void processSerial() {
 
     char c = Serial.read();
 
-    if (c == '\r') continue;
+    if (c == '\r' || c == '\n') {
 
-    if (c == '\n') {
-      executeCommand();
+      if (commandLength > 0) {
+        executeCommand();
+      }
+
       continue;
     }
 
@@ -368,10 +760,8 @@ void setup() {
 
   Serial.begin(115200);
 
-  // Initialize USB HID first
   usb_hid.begin();
 
-  // Initialize internal flash filesystem
   Serial.println();
   Serial.println("Initializing LittleFS...");
 
@@ -387,12 +777,16 @@ void setup() {
 
   Serial.println();
   Serial.println("MORSE CODE LEARNING");
-  Serial.println("USB Keyboard Logger");
+  Serial.println("USB Keyboard Logger - ABNT2");
   Serial.println();
+
   Serial.println("Commands:");
-  Serial.println("READ - Display typing.log");
-  Serial.println("INFO - Filesystem information");
+  Serial.println("READ   - Display typing.log");
+  Serial.println("INFO   - Filesystem information");
+  Serial.println("DELETE - Clear typing.log");
+
   Serial.println();
+  Serial.println("Keyboard layout: ABNT2");
   Serial.println("System ready.");
 }
 
@@ -408,7 +802,6 @@ void loop() {
 
 // ==========================================
 // CORE 1 - USB HOST
-// PRESERVED FROM WORKING USB TEST
 // ==========================================
 
 void setup1() {
@@ -487,10 +880,7 @@ void tuh_hid_report_received_cb(
       sizeof(original_report)
     );
 
-    // --------------------------------------
-    // CAPS LOCK DETECTION
-    // --------------------------------------
-
+    // CAPS LOCK
     bool capsPressed = false;
 
     for (int i = 0; i < 6; i++) {
@@ -506,10 +896,7 @@ void tuh_hid_report_received_cb(
 
     capsLockDown = capsPressed;
 
-    // --------------------------------------
-    // ONLY QUEUE NEWLY PRESSED KEYS
-    // --------------------------------------
-
+    // Detect newly pressed keys
     static uint8_t previousKeys[6] = {0};
 
     for (int i = 0; i < 6; i++) {
@@ -532,26 +919,25 @@ void tuh_hid_report_received_cb(
 
       if (!alreadyPressed) {
 
-        char c = convertKey(
+        char output[8] = {0};
+
+        size_t length = convertKey(
           key,
-          original_report.modifier
+          original_report.modifier,
+          output
         );
 
-        if (c != 0) {
-          queuePush(c);
+        for (size_t j = 0; j < length; j++) {
+          queuePush(output[j]);
         }
       }
     }
 
-    // Save current key state for next report
     for (int i = 0; i < 6; i++) {
       previousKeys[i] = original_report.keycode[i];
     }
 
-    // --------------------------------------
-    // SEND ORIGINAL REPORT TO COMPUTER
-    // --------------------------------------
-
+    // Forward original keyboard report
     while (!usb_hid.ready()) {
       yield();
     }
@@ -563,7 +949,6 @@ void tuh_hid_report_received_cb(
     );
   }
 
-  // Request next keyboard report
   if (!tuh_hid_receive_report(dev_addr, instance)) {
     Serial.println("Error receiving keyboard report");
   }
