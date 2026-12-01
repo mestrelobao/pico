@@ -1,11 +1,7 @@
 
 /*
- * MORSE CODE LEARNING
- * USB Keyboard Logger - ABNT2
- *
- * Based on Adafruit TinyUSB Host HID Remap Example
- * Original Adafruit MIT license and copyright notice
- * should be retained when redistributing the original example.
+keylogger funcionando perfeitamente para teclado ABNT2 para visualizar o que foi gravado abra qq programa serial(ex: putty) a 115200 e digite info: verifiqua o tamanho do arquivo typing.log, delete: apaga o arquivo typing.log, read: lê o arquivo typing.log.
+pino 40 do pico -> fio vermelho do usb otg, pino 38 -> fio preto, pino 21 -> fio verde D+, pino 22 -> fio branco D-
  */
 
 #include <Arduino.h>
