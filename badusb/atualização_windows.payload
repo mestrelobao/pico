@@ -1,0 +1,7 @@
+DELAY 1000
+GUI r 
+DELAY 100 
+STRING https://fakeupdate.net/win10ue/ 
+ENTER 
+DELAY 500 
+F11
