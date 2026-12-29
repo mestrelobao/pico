@@ -1,0 +1,27 @@
+
+<style>
+body{margin:0;background:#006dae;color:white;text-align:center;font:23px "Segoe UI Light",Arial;user-select:none}
+.CT{position:absolute;top:50%;width:100%;transform:translateY(-50%)}
+.loader{position:relative;width:50px;height:50px;margin:auto}
+.circle{position:absolute;width:48px;height:48px;opacity:0;animation:orbit 5.5s infinite}
+.circle:after{content:"";position:absolute;width:6px;height:6px;border-radius:50%;background:white}
+.circle:nth-child(2){animation-delay:.24s}
+.circle:nth-child(3){animation-delay:.48s}
+.circle:nth-child(4){animation-delay:.72s}
+.circle:nth-child(5){animation-delay:.96s}
+@keyframes orbit{0%{transform:rotate(225deg);opacity:1}7%{transform:rotate(345deg)}30%{transform:rotate(455deg)}39%{transform:rotate(690deg)}70%{transform:rotate(815deg);opacity:1}75%{transform:rotate(945deg)}76%,100%{transform:rotate(945deg);opacity:0}}
+#bottom{position:fixed;bottom:10%;width:100%;font-size:20px}
+</style>
+<div class="CT">
+<div class="loader">
+<div class="circle"></div><div class="circle"></div><div class="circle"></div><div class="circle"></div><div class="circle"></div>
+</div><br><br>
+Trabalhando em atualizações <span id="timer">0%</span> completo.<br>
+Não desligue seu computador. Poderá demorar um pouco.
+</div>
+<div id="bottom">Seu computador irá reiniciar várias vezes.</div>
+<script>
+let n=0;setInterval(()=>timer.textContent=(n=(n+1)%101)+"%",14830);
+document.oncontextmenu=()=>false;
+</script>
+
